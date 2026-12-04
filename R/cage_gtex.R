@@ -38,7 +38,51 @@ MIPISOFINDR_COLUMNS <- c(
   "gtex_max_tissue",
   "gtex_flag"
 )
-
+MIPISOFINDR_DICT <- data.frame(
+  internal = MIPISOFINDR_COLUMNS,
+  Column = c(
+    "Rank", "Transcript_ID", "Ensembl_Canonical", "Stop_After_Peptide", "Exon_Count",
+    "TSS_Genomic_Coord", "UTR5_Length_nt", "Main_ATG_Kozak_Context", "Main_ATG_Kozak_Strength",
+    "Upstream_ATG_Count", "Strong_Kozak_uATG_Count", "Nterm_Extending_uORF_Count",
+    "Overlapping_uORF_Count", "Long_uORF_Count", "Short_uORF_Count", "Distinct_uORF_Stops",
+    "Min_Reinitiation_Distance_nt", "CAGE_Distance_bp", "CAGE_Summit_Distance_bp",
+    "CAGE_Peak_Score", "CAGE_Support", "GTEx_Dataset", "In_GTEx_Reference",
+    "GTEx_Target_Tissue", "GTEx_Target_Tissue_TPM", "GTEx_Max_TPM", "GTEx_Max_TPM_Tissue",
+    "EM_Risk_Flag"
+  ),
+  Description = c(
+    "Final rank (1 = most likely to translate the peptide)",
+    "Ensembl transcript ID with version",
+    "Ensembl canonical transcript of the gene",
+    "Peptide is directly followed by a stop codon (complete ORF)",
+    "Number of exons",
+    "Transcription start site (GRCh38, strand-aware)",
+    "Spliced 5' UTR length before the peptide's ATG",
+    "Sequence around the peptide's start codon (-6 to +4)",
+    "Strong (-3 A/G and +4 G), Moderate (one of them), Weak (neither)",
+    "Number of ATGs in the 5' UTR before the main start",
+    "Upstream ATGs with a Strong Kozak context",
+    "In-frame uATGs with no stop before the main ATG (would add N-terminal residues)",
+    "Out-of-frame uATGs reading past the main ATG",
+    "uORFs >=30 aa that end before the main ATG",
+    "uORFs <30 aa that end before the main ATG",
+    "Number of distinct stop codons ending those uORFs",
+    "Smallest gap between a uORF stop and the main ATG (re-initiation window)",
+    "Distance from TSS to the nearest same-strand FANTOM5 CAGE peak",
+    "Distance from TSS to that peak's summit",
+    "Score of that CAGE peak (0 if farther than 150 bp)",
+    "Exact_Match (<=50 bp), Near (51-150), Distant (>150), No_Support",
+    "GTEx release used (gtex_v11, gtex_v10 or gtex_v8)",
+    "Transcript is present in the GTEx reference",
+    "Tissue selected by the user",
+    "Median TPM in the selected tissue",
+    "Highest median TPM across all tissues",
+    "Tissue with the highest median TPM",
+    "Near-zero TPM but >=80% exon overlap with an expressed isoform (possible short-read assignment artifact)"
+  ),
+  stringsAsFactors = FALSE
+)
+MIPISOFINDR_LABELS <- setNames(MIPISOFINDR_DICT$Column, MIPISOFINDR_DICT$internal)
 enforce_fixed_schema <- function(df) {
   defaults <- list(
     rank               = seq_len(nrow(df)),
@@ -361,6 +405,8 @@ rank_final_isoforms <- function(df) {
 # ------------------------------------------------------------------
 write_mipisofindr_tsv <- function(df, file_path) {
   df <- enforce_fixed_schema(df)
+  df <- enforce_fixed_schema(df)
+  names(df) <- unname(MIPISOFINDR_LABELS[names(df)])  
   write.table(
     df,
     file = file_path,

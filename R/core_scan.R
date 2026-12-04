@@ -11,8 +11,9 @@ fetch_ensembl_transcripts <- function(gene_symbol, species = "homo_sapiens") {
   base_url <- "https://rest.ensembl.org"
   
   # Query gene metadata along with all transcripts and exons
-  lookup_url <- sprintf("%s/lookup/symbol/%s/%s?expand=1", base_url, species, gene_symbol)
-  gene_info <- request(lookup_url) |>
+  lookup_url <- sprintf("%s/lookup/symbol/%s/%s?expand=1", base_url, species,
+                        utils::URLencode(gene_symbol, reserved = TRUE))
+    gene_info <- request(lookup_url) |>
     req_headers(Accept = "application/json") |>
     req_retry(max_tries = 3) |>
     req_perform() |>

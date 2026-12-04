@@ -18,8 +18,9 @@ CAGE_HG38 <- load_fantom5_cage(cage_path)
 gene_list_path <- file.path(root_dir, "data/hgnc_symbols.txt.gz")
 HUMAN_GENES <- if (file.exists(gene_list_path)) {
   con <- gzfile(gene_list_path, "rt")
-  on.exit(close(con), add = TRUE)
-  readLines(con)
+  genes <- readLines(con)
+  close(con)
+  genes
 } else {
   character(0)
 }
@@ -83,6 +84,18 @@ GTEX_TISSUES <- c(
   "Whole Blood"                               = "Whole_Blood"
 )
 
+# Readable column names for the per-uATG inspector table
+UATG_LABELS <- c(
+  uatg_pos       = "uATG_Transcript_Pos",
+  kozak_seq      = "Kozak_Context",
+  pos_minus3     = "Base_minus3",
+  pos_plus4      = "Base_plus4",
+  kozak_strength = "Kozak_Strength",
+  uorf_aa        = "uORF_Length_aa",
+  uorf_type      = "uORF_Type",
+  stop_to_atg_nt = "Stop_to_Main_ATG_nt"
+)
+
 # Clean pasted amino acid sequence (also strips optional FASTA '>' header lines)
 clean_peptide_input <- function(raw_text) {
   lines <- unlist(strsplit(raw_text, "\r?\n"))
@@ -103,7 +116,7 @@ ui <- page_sidebar(
     bootswatch = "flatly",
     primary    = "#1D3557",
     secondary  = "#0D9488",
-    base_font  = font_google("Inter")
+    base_font  = font_collection(font_google("Inter"), "system-ui", "Segoe UI", "sans-serif")
   ),
   sidebar = sidebar(
     width = 340,
@@ -123,7 +136,7 @@ ui <- page_sidebar(
       label       = "Micropeptide Amino Acid Sequence",
       value       = "",
       rows        = 4,
-      placeholder = "Paste amino acid sequence (plain or FASTA, without stop '*')"
+      placeholder = "Paste sequence starting with M (plain or FASTA, without stop '*')"
     ),
     selectizeInput(
       "target_tissue",
@@ -150,6 +163,11 @@ ui <- page_sidebar(
     checkboxInput("show_kozak", "Show Strong Kozak uATG markers", value = FALSE)
   ),
   
+  tags$head(tags$style(HTML(
+    ".card-header { font-weight: 600; background: #F8FAFC; }
+     table.dataTable { font-size: 0.85rem; }"
+  ))),
+  
   navset_card_tab(
     id = "main_tabs",
     
@@ -163,8 +181,8 @@ ui <- page_sidebar(
           tags$span("Promoter CAGE Support & 5' UTR Translation Architecture"),
           tags$div(
             class = "d-flex gap-2",
-            downloadButton("dl_png", "Download PNG (300 dpi)", class = "btn-outline-primary btn-sm"),
-            downloadButton("dl_pdf", "Download PDF (Vector)",  class = "btn-outline-secondary btn-sm")
+            downloadButton("dl_png", "Download PNG", class = "btn-outline-primary btn-sm"),
+            downloadButton("dl_pdf", "Download PDF", class = "btn-outline-secondary btn-sm")
           )
         ),
         card_body(
@@ -173,14 +191,14 @@ ui <- page_sidebar(
       )
     ),
     
-    # --- Tab 2: Full Fixed-Schema Table + Clickable uATG Inspector ---
+    # --- Tab 2: Ranked table + clickable uATG inspector ---
     nav_panel(
-      "Ranked Isoforms (28 Columns)",
+      "Ranked Isoforms",
       card(
         card_header(
           class = "d-flex justify-content-between align-items-center",
           tags$span("All Matching Isoforms — Click any row to inspect individual uATGs"),
-          downloadButton("dl_tsv", "Download TSV (Fixed 28-Col Schema)", class = "btn-outline-primary btn-sm")
+          downloadButton("dl_tsv", "Download TSV", class = "btn-outline-primary btn-sm")
         ),
         card_body(
           DTOutput("ranked_table")
@@ -194,13 +212,13 @@ ui <- page_sidebar(
       )
     ),
     
-    # --- Tab 3: Methodology & Schema Documentation ---
+    # --- Tab 3: Methodology & column documentation ---
     nav_panel(
       "Method & Guide",
       card(
         card_body(
           h5("How MiPIsoFindR Ranks Candidate Isoforms"),
-          p("Given a human gene symbol and a micropeptide amino acid sequence, MiPIsoFindR retrieves all spliced Ensembl transcripts, scans all three forward reading frames for exact peptide matches, and evaluates translational feasibility across three layers:"),
+          p("Given a human gene symbol and a micropeptide amino acid sequence, MiPIsoFindR retrieves all transcripts, scans all three forward reading frames for exact peptide matches, and evaluates translational feasibility across three layers:"),
           tags$ol(
             tags$li(tags$strong("5' UTR & uORF Barrier Scan:"), " Identifies all upstream ATGs (uATGs) before the main start codon and classifies them into ",
                     tags$em("N-terminal extending"), " (in-frame, no intervening stop), ",
@@ -215,12 +233,19 @@ ui <- page_sidebar(
           hr(),
           h5("Transparent Ranking Priority Order"),
           p("No black-box score is used. Isoforms are sorted deterministically by:"),
-          tags$code("has_stop > n_extending == 0 > CAGE tier > n_overlapping > n_long_uorf > n_strong_kozak > uorf_blocks > 5' UTR length tier (15-150 nt ideal) > CAGE score > target tissue TPM > max GTEx TPM > shorter 5' UTR"),
+          tags$code("Stop_After_Peptide > fewest Nterm_Extending_uORF > CAGE_Support tier > Overlapping_uORF_Count > Long_uORF_Count > Strong_Kozak_uATG_Count > Distinct_uORF_Stops > 5' UTR length tier (15-150 nt ideal) > CAGE_Peak_Score > target tissue TPM > max GTEx TPM > shorter 5' UTR"),
           hr(),
-          h5("Fixed 28-Column Output Schema"),
-          p("Exported TSV files always contain the exact same 28 columns in identical order regardless of whether a target tissue is selected. Unspecified fields are written as ", tags$code("-"), ".")
+          h5("Output Table & TSV Columns"),
+          p("Columns are always in the same order. Missing values are written as ", tags$code("-"), "."),
+          tableOutput("col_dict")
         )
       )
+    ),
+    
+    footer = tags$div(
+      class = "text-muted small text-center py-2",
+      "MiPIsoFindR v0.1.0 | Data: Ensembl, FANTOM5 CAGE, GTEx v11, HGNC | ",
+      tags$a("GitHub", href = "https://github.com/yaseminnalsra/MiPIsoFindR", target = "_blank")
     )
   )
 )
@@ -245,38 +270,48 @@ server <- function(input, output, session) {
     pep  <- clean_peptide_input(if (is.null(input$peptide_seq)) "" else input$peptide_seq)
     tiss <- if (!is.null(input$target_tissue) && nzchar(input$target_tissue)) input$target_tissue else NULL
     
-    shiny::validate(
-      shiny::need(nzchar(gene), "Please select or enter a valid human gene symbol."),
-      shiny::need(nchar(pep) >= 8L, "Please enter an amino acid sequence of at least 8 residues.")
-    )
+    # Show a notification and stop silently (the session never crashes)
+    fail <- function(msg) {
+      showNotification(msg, type = "error", duration = 10)
+      req(FALSE)
+    }
     
-    withProgress(message = paste("Analyzing", gene), value = 0, {
-      incProgress(0.25, detail = "Fetching transcripts & cDNA from Ensembl...")
-      bundle <- tryCatch(
-        fetch_ensembl_transcripts(gene, species = "homo_sapiens"),
-        error = function(e) stop("Ensembl lookup failed for '", gene, "': ", conditionMessage(e))
-      )
-      
-      incProgress(0.25, detail = "Scanning 3 frames & 5' UTR uORF barriers...")
-      scan_res <- scan_peptide_isoforms(bundle, pep)
-      
-      incProgress(0.20, detail = "Matching TSS coordinates to FANTOM5 CAGE peaks...")
-      df <- annotate_cage_tss(scan_res$summary, bundle, CAGE_HG38)
-      
-      incProgress(0.20, detail = "Querying GTEx transcript expression (v11)...")
-      df <- annotate_gtex_expression(df, gene, target_tissue = tiss)
-      df <- flag_subset_em_risk(df, bundle)
-      ranked <- rank_final_isoforms(df)
-      
-      incProgress(0.10, detail = "Done.")
+    if (!nzchar(gene)) fail("Please select or enter a human gene symbol.")
+    if (!grepl("^[A-Za-z0-9._-]+$", gene)) fail("Invalid gene symbol: use only letters, digits, '.', '_' or '-'.")
+    if (nchar(pep) < 8L) fail("Please enter an amino acid sequence of at least 8 residues.")
+    if (!startsWith(pep, "M")) fail("The sequence must start with methionine (M). The analysis assumes the peptide begins at an ATG.")
+    
+    err <- NULL
+    out <- tryCatch({
+      withProgress(message = paste("Analyzing", gene), value = 0, {
+        incProgress(0.25, detail = "Fetching transcripts & cDNA from Ensembl...")
+        bundle <- fetch_ensembl_transcripts(gene, species = "homo_sapiens")
+        
+        incProgress(0.25, detail = "Scanning 3 frames & 5' UTR uORF barriers...")
+        scan_res <- scan_peptide_isoforms(bundle, pep)
+        
+        incProgress(0.20, detail = "Matching TSS coordinates to FANTOM5 CAGE peaks...")
+        df <- annotate_cage_tss(scan_res$summary, bundle, CAGE_HG38)
+        
+        incProgress(0.20, detail = "Querying GTEx transcript expression (v11)...")
+        df <- annotate_gtex_expression(df, gene, target_tissue = tiss)
+        if (all(df$gtex_dataset == "-")) {
+          showNotification("GTEx expression data could not be retrieved; GTEx columns are empty.",
+                           type = "warning", duration = 8)
+        }
+        df <- flag_subset_em_risk(df, bundle)
+        ranked <- rank_final_isoforms(df)
+        
+        incProgress(0.10, detail = "Done.")
+        list(bundle = bundle, scan = scan_res, ranked = ranked, peptide = pep)
+      })
+    }, error = function(e) {
+      err <<- conditionMessage(e)
+      NULL
     })
     
-    list(
-      bundle  = bundle,
-      scan    = scan_res,
-      ranked  = ranked,
-      peptide = pep
-    )
+    if (is.null(out)) fail(paste0("Analysis failed for '", gene, "': ", err))
+    out
   })
   
   # Populate the extra isoform selector with all matching transcripts from the current run
@@ -329,8 +364,7 @@ server <- function(input, output, session) {
     nrow(select_plot_isoforms(res$ranked, top_n = input$top_n, include_ids = inc_ids))
   })
   
-  # Top KPI summary cards
-  # Compact single-row summary strip (replaces tall value_boxes)
+  # Compact single-row summary strip
   output$kpi_boxes <- renderUI({
     res <- analysis_res()
     if (is.null(res)) return(NULL)
@@ -388,9 +422,15 @@ server <- function(input, output, session) {
   output$plot_container <- renderUI({
     if (input$run_btn == 0L) {
       return(tags$div(
-        class = "text-center text-muted py-5",
-        tags$p("Search a human gene symbol and paste your micropeptide amino acid sequence on the left, then click ",
-               tags$strong("Run MiPIsoFindR"), ".")
+        class = "text-center py-5",
+        tags$h5("Find which isoform can actually make your microprotein", class = "fw-semibold"),
+        tags$p(class = "text-muted mb-4", "Three steps:"),
+        tags$div(
+          class = "d-flex justify-content-center gap-4 flex-wrap text-muted",
+          tags$div(tags$strong("1."), " Enter a human gene symbol"),
+          tags$div(tags$strong("2."), " Paste the peptide (starting with M)"),
+          tags$div(tags$strong("3."), " Click Run MiPIsoFindR")
+        )
       ))
     }
     n_iso <- n_plotted_isoforms()
@@ -402,22 +442,45 @@ server <- function(input, output, session) {
     current_plot()
   }, res = 110)
   
-  # Interactive 28-column ranked table
+  # Interactive ranked table (readable column names)
   output$ranked_table <- renderDT({
     res <- analysis_res()
     req(res)
     
+    tbl <- res$ranked
+    names(tbl) <- unname(MIPISOFINDR_LABELS[names(tbl)])
+    
     datatable(
-      res$ranked,
-      selection = list(mode = "single", selected = 1L),
-      rownames  = FALSE,
-      options   = list(
-        scrollX    = TRUE,
-        pageLength = 15,
-        dom        = "ftip"
+      tbl,
+      selection  = list(mode = "single", selected = 1L),
+      rownames   = FALSE,
+      extensions = "FixedColumns",
+      options    = list(
+        scrollX      = TRUE,
+        pageLength   = 15,
+        dom          = "ftip",
+        fixedColumns = list(leftColumns = 2)
       )
-    )
+    ) |>
+      formatStyle(
+        "CAGE_Support",
+        backgroundColor = styleEqual(
+          c("Exact_Match", "Near", "Distant", "No_Support"),
+          c("#CCFBF1", "#E0F2FE", "#FEF3C7", "#FEE2E2")
+        ),
+        fontWeight = "600"
+      ) |>
+      formatStyle(
+        "Stop_After_Peptide",
+        backgroundColor = styleEqual(c(TRUE, FALSE), c("#CCFBF1", "#F1F5F9"))
+      )
   })
+  
+  # Column dictionary shown in the Method tab
+  output$col_dict <- renderTable(
+    MIPISOFINDR_DICT[, c("Column", "Description")],
+    striped = TRUE, spacing = "s"
+  )
   
   # Per-uATG inspector for clicked transcript row
   output$uatg_panel_title <- renderUI({
@@ -445,6 +508,9 @@ server <- function(input, output, session) {
         Status = "No upstream ATGs found (clean 5' UTR).",
         stringsAsFactors = FALSE
       )
+    } else {
+      hit <- names(d) %in% names(UATG_LABELS)
+      names(d)[hit] <- unname(UATG_LABELS[names(d)[hit]])
     }
     
     datatable(
