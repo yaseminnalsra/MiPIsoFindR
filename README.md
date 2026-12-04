@@ -28,7 +28,6 @@ shiny::runGitHub("MiPIsoFindR", "yaseminnalsra",
                  ref = "main", subdir = "inst/shiny", launch.browser = TRUE)
 ```
 
-An internet connection is required (Ensembl and GTEx queries).
 
 ## Run with Docker
 
