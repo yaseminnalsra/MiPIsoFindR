@@ -376,7 +376,7 @@ rank_final_isoforms <- function(df) {
   df <- enforce_fixed_schema(df)
   
   cage_tier       <- match(df$cage_status, c("Exact_Match", "Near", "Distant", "No_Support", "-"))
-  utr_pen         <- ifelse(df$utr5_len < 15L, 2L, ifelse(df$utr5_len <= 150L, 0L, 1L))
+  utr_pen         <- ifelse(df$utr5_len < 15L, 1L, 0L)
   target_tpm_rank <- ifelse(is.na(df$gtex_target_tpm), 0, df$gtex_target_tpm)
   max_tpm_rank    <- ifelse(is.na(df$gtex_max_tpm), 0, df$gtex_max_tpm)
   
@@ -404,7 +404,6 @@ rank_final_isoforms <- function(df) {
 # 5. Export fixed-schema TSV with '-' for missing values
 # ------------------------------------------------------------------
 write_mipisofindr_tsv <- function(df, file_path) {
-  df <- enforce_fixed_schema(df)
   df <- enforce_fixed_schema(df)
   names(df) <- unname(MIPISOFINDR_LABELS[names(df)])  
   write.table(
