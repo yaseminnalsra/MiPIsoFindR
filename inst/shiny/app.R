@@ -233,7 +233,7 @@ ui <- page_sidebar(
           hr(),
           h5("Transparent Ranking Priority Order"),
           p("No black-box score is used. Isoforms are sorted deterministically by:"),
-          tags$code("Stop_After_Peptide > fewest Nterm_Extending_uORF > CAGE_Support tier > Overlapping_uORF_Count > Long_uORF_Count > Strong_Kozak_uATG_Count > Distinct_uORF_Stops > 5' UTR length tier > CAGE_Peak_Score > target tissue TPM > max GTEx TPM > shorter 5' UTR"),
+          tags$code("Stop_After_Peptide > fewest Nterm_Extending_uORF > CAGE_Support tier > Overlapping_uORF_Count > Long_uORF_Count > Strong_Kozak_uATG_Count > Distinct_uORF_Stops > 5' UTR >=15 nt > CAGE_Peak_Score > target tissue TPM > max GTEx TPM > shorter 5' UTR"),
           hr(),
           h5("Output Table & TSV Columns"),
           p("Columns are always in the same order. Missing values are written as ", tags$code("-"), "."),
