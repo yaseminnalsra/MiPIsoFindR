@@ -205,7 +205,8 @@ scan_peptide_isoforms <- function(tx_bundle, peptide_seq) {
       )
     }
     
-    utr_penalty <- if (utr5_len < 15L) 2L else if (utr5_len <= 150L) 0L else 1L
+    utr_penalty <- if (utr5_len < 15L) 1L else 0L
+    
     
     summary_rows[[length(summary_rows) + 1L]] <- data.frame(
       transcript_id   = tx$tx_id,
