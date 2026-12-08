@@ -175,6 +175,7 @@ ui <- page_sidebar(
     nav_panel(
       "Overview & Plot",
       uiOutput("kpi_boxes"),
+      uiOutput("top_rank_warning"),
       card(
         card_header(
           class = "d-flex justify-content-between align-items-center",
@@ -363,7 +364,36 @@ server <- function(input, output, session) {
     }
     nrow(select_plot_isoforms(res$ranked, top_n = input$top_n, include_ids = inc_ids))
   })
-  
+  output$top_rank_warning <- renderUI({
+    res <- analysis_res()
+    if (is.null(res) || nrow(res$ranked) == 0L) return(NULL)
+    top <- res$ranked[1, , drop = FALSE]
+    
+    flags <- character(0)
+    if (!isTRUE(top$has_stop)) {
+      flags <- c(flags, "No stop codon follows the peptide sequence (incomplete ORF).")
+    }
+    if (!is.na(top$n_extending) && top$n_extending > 0L) {
+      flags <- c(flags, "An in-frame upstream ATG has no intervening stop codon, which would produce a longer N-terminally extended protein.")
+    }
+    if (!is.na(top$n_overlapping) && top$n_overlapping > 0L) {
+      flags <- c(flags, "An out-of-frame uORF overlaps the main start codon, which strongly inhibits translation.")
+    }
+    if (top$cage_status %in% c("Distant", "No_Support")) {
+      flags <- c(flags, "No nearby FANTOM5 CAGE peak supports this TSS (the annotated 5' end may be incomplete or specific to an unsampled tissue).")
+    }
+    if (!is.na(top$utr5_len) && top$utr5_len < 15L) {
+      flags <- c(flags, "Very short 5' UTR (<15 nt), which may cause leaky scanning past the start codon.")
+    }
+    
+    if (length(flags) == 0L) return(NULL)
+    
+    div(
+      style = "background-color:#FFFBEB; border-left:4px solid #D97706; padding:10px 14px; margin-bottom:12px; border-radius:4px; color:#92400E; font-size:13px;",
+      tags$strong(sprintf("Caution — Top-ranked isoform (%s) has potential translation barriers:", top$transcript_id)),
+      tags$ul(style = "margin:6px 0 0 18px; padding:0;", lapply(flags, tags$li))
+    )
+  })
   # Compact single-row summary strip
   output$kpi_boxes <- renderUI({
     res <- analysis_res()
